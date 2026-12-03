@@ -1,6 +1,7 @@
 using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Permite personalizar o tamanho das caixas de escolha de Charm, Medalha e Recompensas
@@ -14,6 +15,7 @@ public class UTLCharmBoxScaler : MonoBehaviour
     private static readonly string[] ModeLabels = { "NORMAL", "GRANDE", "EXTRA" };
 
     private readonly Dictionary<int, Vector3> _baseScales = new Dictionary<int, Vector3>();
+    private readonly HashSet<int> _checkedTmpIds = new HashSet<int>();
     private float _nextScanTime;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -67,12 +69,25 @@ public class UTLCharmBoxScaler : MonoBehaviour
         }
         _instance = this;
         DontDestroyOnLoad(gameObject);
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (_instance == this) _instance = null;
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        _checkedTmpIds.Clear();
+        _nextScanTime = 0f;
     }
 
     private void Update()
     {
         if (Time.unscaledTime < _nextScanTime) return;
-        _nextScanTime = Time.unscaledTime + 0.35f;
+        _nextScanTime = Time.unscaledTime + (UTLAndroidPerformanceOptimizer.IsLowEnd ? 2.0f : 1.0f);
         ApplyToActiveBoxes();
     }
 
@@ -98,6 +113,7 @@ public class UTLCharmBoxScaler : MonoBehaviour
     private void ApplyToActiveBoxes()
     {
         if (_baseScales.Count > 128) _baseScales.Clear();
+        if (_checkedTmpIds.Count > 512) _checkedTmpIds.Clear();
 
         UIRosesRoomQuickEquip[] qe = FindObjectsOfType<UIRosesRoomQuickEquip>();
         for (int i = 0; i < qe.Length; i++) ApplyScale(qe[i]);
@@ -115,35 +131,82 @@ public class UTLCharmBoxScaler : MonoBehaviour
             ForceWhiteTextOnDarkCard(perks[i]);
         }
 
-        // Tambem garante texto branco em tooltips escuros de selecao de habilidade do Quarto da Rose
+        AbilityDisplayPopup[] abilities = FindObjectsOfType<AbilityDisplayPopup>();
+        ItemDisplayPopup[] items = FindObjectsOfType<ItemDisplayPopup>();
+        UIRosesRoomCharacterDisplayPopup[] chars = FindObjectsOfType<UIRosesRoomCharacterDisplayPopup>();
+
+        bool hasRoseComponent = (qe.Length + badges.Length + rewards.Length + perks.Length
+            + abilities.Length + items.Length + chars.Length) > 0;
+        string sName = SceneManager.GetActiveScene().name ?? "";
+        bool isRoseOrTitle = sName.IndexOf("Rose", System.StringComparison.OrdinalIgnoreCase) >= 0
+            || sName.IndexOf("Title", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        if (!hasRoseComponent && !isRoseOrTitle) return;
+
+        // UTL_DARK_BG_WHITE_TEXT_V2: garante texto branco em QUALQUER tooltip/card escuro do Quarto da Rose
         TextMeshProUGUI[] allTmps = FindObjectsOfType<TextMeshProUGUI>();
         for (int i = 0; i < allTmps.Length; i++)
         {
             TextMeshProUGUI t = allTmps[i];
             if (t == null || !t.gameObject.activeInHierarchy) continue;
-            // So mexe em textos escuros dentro de caixas do Quarto da Rose (habilidades/pedestais/confirmar)
-            Color c = t.color;
-            if (c.r > 0.35f || c.g > 0.35f || c.b > 0.35f) continue;
-            Transform p = t.transform;
-            bool inRosesRoomCard = false;
-            for (int depth = 0; depth < 6 && p != null; depth++, p = p.parent)
+            if (string.IsNullOrEmpty(t.text)) continue;
+
+            Material sharedMat = t.fontSharedMaterial;
+            if (sharedMat != null && sharedMat.HasProperty("_MainTex"))
             {
-                string pn = p.name;
-                if (pn.IndexOf("RosesRoom", System.StringComparison.OrdinalIgnoreCase) >= 0
-                    || pn.IndexOf("AbilityChoice", System.StringComparison.OrdinalIgnoreCase) >= 0
-                    || pn.IndexOf("PerkSelector", System.StringComparison.OrdinalIgnoreCase) >= 0
-                    || pn.IndexOf("RewardTooltip", System.StringComparison.OrdinalIgnoreCase) >= 0
-                    || pn.IndexOf("ChoiceTooltip", System.StringComparison.OrdinalIgnoreCase) >= 0
-                    || pn.IndexOf("ConfirmButton", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                Texture atlas = sharedMat.GetTexture("_MainTex");
+                if (atlas == null || atlas.width <= 4)
                 {
-                    inRosesRoomCard = true;
-                    break;
+                    UTLAssetManager.FixMaterialShaderPublic(sharedMat);
+                    continue;
                 }
             }
-            if (inRosesRoomCard)
+
+            int tid = t.GetInstanceID();
+            if (_checkedTmpIds.Contains(tid)) continue;
+
+            // Verifica se o texto esta escuro via luminancia (vertex color OU _FaceColor do material)
+            float cLum = t.color.r * 0.299f + t.color.g * 0.587f + t.color.b * 0.114f;
+            bool textIsDark = (t.color.a > 0.05f && cLum < 0.50f);
+            if (!textIsDark && sharedMat != null && sharedMat.HasProperty("_FaceColor"))
+            {
+                Color fc = sharedMat.GetColor("_FaceColor");
+                float fLum = fc.r * 0.299f + fc.g * 0.587f + fc.b * 0.114f;
+                if (fLum < 0.50f) textIsDark = true;
+            }
+            if (!textIsDark)
+            {
+                _checkedTmpIds.Add(tid);
+                continue;
+            }
+
+            // Checa se algum ancestro proximo tem um fundo escuro (card de escolha de ataque/personagem/recompensa)
+            Transform p = t.transform.parent;
+            bool onDarkCard = false;
+            for (int depth = 0; depth < 5 && p != null; depth++, p = p.parent)
+            {
+                UnityEngine.UI.Image img = p.GetComponent<UnityEngine.UI.Image>();
+                if (img != null && img.enabled && img.color.a > 0.5f)
+                {
+                    float lum = img.color.r * 0.299f + img.color.g * 0.587f + img.color.b * 0.114f;
+                    // Fundo escuro marrom/roxo ou botao rosa escuro (CONFIRMAR)
+                    if (lum < 0.45f)
+                    {
+                        onDarkCard = true;
+                        break;
+                    }
+                    // Se o fundo imediato for claro/branco (papel), NAO deixa branco
+                    if (lum > 0.72f)
+                    {
+                        onDarkCard = false;
+                        break;
+                    }
+                }
+            }
+            if (onDarkCard)
             {
                 ForceSingleTmpWhite(t);
             }
+            _checkedTmpIds.Add(tid);
         }
     }
 
@@ -165,7 +228,8 @@ public class UTLCharmBoxScaler : MonoBehaviour
         if (fm != null && fm.HasProperty("_FaceColor"))
         {
             Color fc = fm.GetColor("_FaceColor");
-            if (fc.r < 0.45f && fc.g < 0.45f && fc.b < 0.45f)
+            float fLum = fc.r * 0.299f + fc.g * 0.587f + fc.b * 0.114f;
+            if (fLum < 0.50f)
             {
                 Material inst = t.fontMaterial;
                 if (inst != null && inst.HasProperty("_FaceColor"))

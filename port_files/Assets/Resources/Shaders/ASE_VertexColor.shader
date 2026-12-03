@@ -53,7 +53,10 @@ Shader "ASE/VertexColor"
             }
 
             fixed4 frag(v2f i) : SV_Target {
-                fixed4 col = tex2D(_MainTex, i.uv) * tex2D(_TextureSample0, i.uv0) * _Color * _TintColor * i.color;
+                fixed4 col = tex2D(_MainTex, i.uv) * tex2D(_TextureSample0, i.uv0);
+                if (_Color.r + _Color.g + _Color.b > 0.02) col.rgb *= _Color.rgb;
+                if (_TintColor.r + _TintColor.g + _TintColor.b > 0.02) col.rgb *= _TintColor.rgb;
+                if (i.color.r + i.color.g + i.color.b > 0.02) col.rgb *= i.color.rgb;
                 col.rgb = lerp(col.rgb, _FlashColor.rgb, saturate(_HitFlash));
                 col.a = 1.0;
                 return col;

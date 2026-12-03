@@ -3,12 +3,11 @@ Shader "ASE/Ch04_Pillar"
     Properties
     {
         _MainTex ("MainTex", 2D) = "white" {}
-        _TextureSample0 ("TextureSample0", 2D) = "white" {}
-        _Color ("Color", Color) = (1,1,1,1)
-        _Color0 ("Color0", Color) = (1,1,1,1)
-        _TintColor ("TintColor", Color) = (1,1,1,1)
-        _HitFlash ("HitFlash", Range(0,1)) = 0
-        _FlashColor ("FlashColor", Color) = (1,1,1,1)
+        _Color ("Color", Color) = (0.96,0.88,0.95,1)
+        _Color0 ("Color0", Color) = (0.98,0.92,0.98,1)
+        _Color1 ("Color1", Color) = (0.72,0.52,0.74,1)
+        _ColorLow ("ColorLow", Color) = (0.72,0.52,0.74,1)
+        _ColorHigh ("ColorHigh", Color) = (0.98,0.92,0.98,1)
     }
     SubShader
     {
@@ -24,12 +23,11 @@ Shader "ASE/Ch04_Pillar"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
-            sampler2D _TextureSample0;
-            float4 _TextureSample0_ST;
             fixed4 _Color;
-            fixed4 _TintColor;
-            half _HitFlash;
-            fixed4 _FlashColor;
+            fixed4 _Color0;
+            fixed4 _Color1;
+            fixed4 _ColorLow;
+            fixed4 _ColorHigh;
 
             struct appdata {
                 float4 vertex : POSITION;
@@ -39,24 +37,25 @@ Shader "ASE/Ch04_Pillar"
             struct v2f {
                 float4 pos : SV_POSITION;
                 float2 uv : TEXCOORD0;
-                float2 uv0 : TEXCOORD1;
-                fixed4 color : COLOR;
+                fixed mask : TEXCOORD1;
             };
 
             v2f vert(appdata v) {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
-                o.uv0 = TRANSFORM_TEX(v.uv, _TextureSample0);
-                o.color = v.color;
+                // No PC, o canal R do vertex color e uma mascara de gradiente (nao vermelho puro!)
+                o.mask = saturate(v.color.r);
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target {
-                fixed4 col = tex2D(_MainTex, i.uv) * tex2D(_TextureSample0, i.uv0) * _Color * _TintColor * i.color;
-                col.rgb = lerp(col.rgb, _FlashColor.rgb, saturate(_HitFlash));
-                col.a = 1.0;
-                return col;
+                fixed4 tex = tex2D(_MainTex, i.uv);
+                fixed3 hi = (_ColorHigh.r + _ColorHigh.g + _ColorHigh.b > 0.05) ? _ColorHigh.rgb : _Color0.rgb;
+                fixed3 lo = (_ColorLow.r + _ColorLow.g + _ColorLow.b > 0.05) ? _ColorLow.rgb : _Color1.rgb;
+                fixed3 grad = lerp(lo, hi, saturate(i.uv.y * 0.65 + i.mask * 0.35));
+                fixed3 col = tex.rgb * grad * _Color.rgb;
+                return fixed4(col, 1.0);
             }
             ENDCG
         }

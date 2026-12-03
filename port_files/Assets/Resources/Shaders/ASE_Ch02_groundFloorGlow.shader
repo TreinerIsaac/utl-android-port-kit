@@ -10,28 +10,42 @@ Shader "ASE/Ch02_groundFloorGlow"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+        Tags { "RenderType"="Opaque" "Queue"="Transparent" "IgnoreProjector"="True" }
         LOD 100
         Cull Back
-        ZWrite On
+        ZWrite Off
+        Blend One One
         Pass
         {
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
-            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; };
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 uvS : TEXCOORD1; fixed4 color : COLOR; };
             sampler2D _MainTex; float4 _MainTex_ST;
-            sampler2D _TextureSample0;
+            sampler2D _TextureSample0; float4 _TextureSample0_ST;
             fixed4 _Color0; fixed4 _Color1; fixed4 _GlowEdgeCOlor;
-            v2f vert(appdata v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = TRANSFORM_TEX(v.uv, _MainTex); return o; }
-            fixed4 frag(v2f i) : SV_Target {
-                fixed4 tex = tex2D(_MainTex, i.uv) * tex2D(_TextureSample0, i.uv);
-                fixed lum = dot(tex.rgb, fixed3(0.3, 0.59, 0.11));
-                fixed3 c0 = ((_Color0.r + _Color0.g + _Color0.b) > 0.05) ? _Color0.rgb : fixed3(0.05, 0.68, 0.18);
-                fixed3 c1 = ((_Color1.r + _Color1.g + _Color1.b) > 0.05) ? _Color1.rgb : fixed3(0.0, 0.85, 0.30);
-                return fixed4(lerp(c0 * 0.72, c1, lum), 1.0);
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.uvS = TRANSFORM_TEX(v.uv, _TextureSample0);
+                o.color = v.color;
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                fixed4 tex = tex2D(_MainTex, i.uv) * tex2D(_TextureSample0, i.uvS);
+                fixed3 gcol = (_GlowEdgeCOlor.r + _GlowEdgeCOlor.g + _GlowEdgeCOlor.b > 0.02)
+                    ? _GlowEdgeCOlor.rgb
+                    : ((_Color1.r + _Color1.g + _Color1.b > 0.02) ? _Color1.rgb : fixed3(0.0, 1.0, 0.62));
+                fixed a = tex.a * (i.color.a > 0.01 ? i.color.a : 1.0);
+                return fixed4(tex.rgb * gcol * a, a);
             }
             ENDCG
         }

@@ -13,6 +13,7 @@ Shader "Projector/BlendVertexColor"
         Pass
         {
             ZWrite Off
+            Cull Back
             ColorMask RGB
             Blend SrcAlpha OneMinusSrcAlpha
             Offset -1, -1
@@ -48,19 +49,19 @@ Shader "Projector/BlendVertexColor"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                if (i.uvShadow.w <= 0.0001) discard;
-                float2 uv = i.uvShadow.xy / i.uvShadow.w;
-                if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+                float2 uv = i.uvShadow.xy / max(0.0001, i.uvShadow.w);
+                float2 uvSafe = saturate(uv);
 
-                fixed4 texS = tex2D(_ShadowTex, uv);
-                fixed4 texM = tex2D(_MainTex, uv);
-                fixed4 tex = texS * texM;
-                tex *= _Color;
-
+                // Sample before discarding so PowerVR GLES computes non-divergent derivatives on borders
+                fixed4 texS = tex2D(_ShadowTex, uvSafe);
+                fixed4 texM = tex2D(_MainTex, uvSafe);
                 float falloffCoord = saturate(i.uvFalloff.x / max(0.0001, i.uvFalloff.w));
                 fixed falloffA = tex2D(_FalloffTex, float2(falloffCoord, 0.5)).a;
-                // Guard against default white texture having alpha=1 or black texture having alpha=0
-                tex.a *= max(falloffA, 0.001) > 0.01 ? falloffA : 1.0;
+
+                if (i.uvShadow.w <= 0.0001 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+
+                fixed4 tex = texS * texM * _Color;
+                tex.a *= falloffA;
                 return tex;
             }
             ENDCG

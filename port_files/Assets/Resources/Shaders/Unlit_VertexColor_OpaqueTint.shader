@@ -43,7 +43,10 @@ Shader "Unlit/VertexColor_OpaqueTint"
             }
 
             fixed4 frag(v2f i) : SV_Target {
-                fixed4 col = tex2D(_MainTex, i.uv) * i.color * _Color * _TintColor;
+                fixed4 col = tex2D(_MainTex, i.uv);
+                if (_Color.r + _Color.g + _Color.b > 0.02) col.rgb *= _Color.rgb;
+                if (_TintColor.r + _TintColor.g + _TintColor.b > 0.02) col.rgb *= _TintColor.rgb;
+                if (i.color.r + i.color.g + i.color.b > 0.02) col.rgb *= i.color.rgb;
                 col.a = 1.0;
                 return col;
             }

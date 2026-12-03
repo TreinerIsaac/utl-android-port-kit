@@ -6,6 +6,9 @@ Shader "tk2d/Custom/BlendVertexColorTint"
         _Color ("Tint", Color) = (1,1,1,1)
         _TintColor ("TintColor", Color) = (1,1,1,0)
         _FillColor ("FillColor", Color) = (1,1,1,0)
+        _node_693 ("Fill Amount", Range(0,1)) = 0
+        _FillAmount ("Fill Amount Alt", Range(0,1)) = 0
+        [MaterialToggle] PixelSnap ("Pixel snap", Float) = 0
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
         _StencilOp ("Stencil Operation", Float) = 0
@@ -65,6 +68,9 @@ Shader "tk2d/Custom/BlendVertexColorTint"
             float4 _MainTex_ST;
             fixed4 _Color;
             fixed4 _TintColor;
+            fixed4 _FillColor;
+            fixed _node_693;
+            fixed _FillAmount;
 
             v2f vert(appdata v)
             {
@@ -77,11 +83,16 @@ Shader "tk2d/Custom/BlendVertexColorTint"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                fixed4 col = tex2D(_MainTex, i.uv) * i.color * _Color;
-                // Multiplica pelo _TintColor.rgb proporcional a _TintColor.a sem nunca apagar col.a
-                // e sem substituir o sprite por um quadrado solido branco.
-                col.rgb *= lerp(fixed3(1.0, 1.0, 1.0), _TintColor.rgb, saturate(_TintColor.a));
-                return col;
+                fixed4 tex = tex2D(_MainTex, i.uv);
+                fixed alpha = tex.a * i.color.a * _Color.a;
+                fixed3 rgb = tex.rgb * i.color.rgb * _Color.rgb;
+                // Multiplicative tint from _TintColor (safe when _TintColor is white (1,1,1,1) on RR reward mats!)
+                rgb *= lerp(fixed3(1.0, 1.0, 1.0), _TintColor.rgb, saturate(_TintColor.a));
+                // White/tint flash strictly INSIDE sprite alpha via _node_693 / _FillAmount / _FillColor.a
+                fixed fill = saturate(max(_node_693, _FillAmount));
+                fixed3 flashCol = (_FillColor.a > 0.01) ? _FillColor.rgb : fixed3(1.0, 1.0, 1.0);
+                rgb = lerp(rgb, flashCol, saturate(max(fill, _FillColor.a)));
+                return fixed4(rgb, alpha);
             }
             ENDCG
         }

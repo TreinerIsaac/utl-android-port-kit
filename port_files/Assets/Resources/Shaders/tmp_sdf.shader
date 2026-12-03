@@ -51,6 +51,8 @@ Shader "TextMeshPro/Distance Field" {
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile __ OUTLINE_ON
+            #pragma multi_compile __ UNDERLAY_ON
             #include "UnityCG.cginc"
 
             struct appdata {
@@ -123,34 +125,47 @@ Shader "TextMeshPro/Distance Field" {
                 half faceEdge = i.param.x;
                 half soft = i.param.y;
                 half vAlpha = i.param.z;
-                half outlineHalf = _OutlineWidth * _ScaleRatioA * 0.55;
+                half outlineHalf = 0.0;
+                #ifdef OUTLINE_ON
+                outlineHalf = min(_OutlineWidth * _ScaleRatioA * 0.45, 0.32);
+                #endif
 
-                half faceAlpha = smoothstep(faceEdge - soft, faceEdge + soft, d);
+                half fLo = max(0.02, faceEdge - soft);
+                half fHi = max(fLo + 0.01, faceEdge + soft);
+                half faceAlpha = smoothstep(fLo, fHi, d);
                 fixed4 faceTexCol = tex2D(_FaceTex, i.faceUV);
                 fixed4 fgCol = i.color * faceTexCol;
                 half fgAlpha = faceAlpha * fgCol.a;
                 fixed3 fgRgb = fgCol.rgb;
 
+                #ifdef OUTLINE_ON
                 if (outlineHalf > 0.001) {
                     half outerEdge = max(0.01, faceEdge - outlineHalf);
-                    half outerAlpha = smoothstep(outerEdge - soft, outerEdge + soft, d);
+                    half oLo = max(0.02, outerEdge - soft);
+                    half oHi = max(oLo + 0.01, outerEdge + soft);
+                    half outerAlpha = smoothstep(oLo, oHi, d);
                     fixed4 outCol = _OutlineColor;
                     outCol.a *= vAlpha;
 
                     fgAlpha = max(outerAlpha * outCol.a, faceAlpha * fgCol.a);
                     fgRgb = lerp(outCol.rgb, fgCol.rgb, faceAlpha);
                 }
+                #endif
 
                 fixed4 fg = fixed4(fgRgb * fgAlpha, fgAlpha);
 
+                #ifdef UNDERLAY_ON
                 if (_UnderlayColor.a > 0.01) {
                     half ud = tex2D(_MainTex, i.underlayUV).a;
                     half uSoft = max(soft, _UnderlaySoftness * _ScaleRatioC * 0.5 + 0.05);
                     half uEdge = max(0.01, faceEdge - i.param.w - outlineHalf * 0.5);
-                    half uAlpha = smoothstep(uEdge - uSoft, uEdge + uSoft, ud) * _UnderlayColor.a * vAlpha;
+                    half uLo = max(0.02, uEdge - uSoft);
+                    half uHi = max(uLo + 0.01, uEdge + uSoft);
+                    half uAlpha = smoothstep(uLo, uHi, ud) * _UnderlayColor.a * vAlpha;
                     fixed4 bg = fixed4(_UnderlayColor.rgb * uAlpha, uAlpha);
                     return fg + bg * (1.0 - fg.a);
                 }
+                #endif
 
                 return fg;
             }
