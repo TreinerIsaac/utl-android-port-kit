@@ -32,8 +32,8 @@ Port nativo nao oficial de **Steven Universe: Unleash the Light** (PC/Steam) par
 ## Como Compilar no PC (Port Kit)
 
 ### Requisitos
-- C?pia legal de *Steven Universe: Unleash the Light* (Steam) exportada com **AssetRipper**.
-- **Unity 2020.3.12f1** com m?dulo **Android Build Support (IL2CPP + SDK/NDK)**.
+- Copia legal de *Steven Universe: Unleash the Light* (Steam) exportada com **AssetRipper**.
+- **Unity 2020.3.12f1** com modulo **Android Build Support (IL2CPP + SDK/NDK)**.
 - **Python 3.8+** no Windows.
 - *(Opcional)* **ADB** configurado no PATH.
 
